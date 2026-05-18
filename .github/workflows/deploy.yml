@@ -1,0 +1,98 @@
+name: Deploy to Cloudflare Workers
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    name: Test
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          
+      - name: Install dependencies
+        run: npm ci
+        
+      - name: Run TypeScript check
+        run: npm run typecheck
+        
+      - name: Run lint
+        run: npm run lint
+        
+      - name: Run tests
+        run: npm test
+
+  deploy:
+    runs-on: ubuntu-latest
+    name: Deploy
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          
+      - name: Install dependencies
+        run: npm ci
+      
+      - name: Build
+        run: npm run build
+        
+      - name: Deploy to Cloudflare Workers
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
+          
+      - name: Run smoke tests
+        run: |
+          echo "Waiting for deployment to propagate..."
+          sleep 30
+          curl -f ${{ vars.WORKER_URL }}/api/health || exit 1
+          echo "Deployment successful!"
+        env:
+          WORKER_URL: ${{ vars.WORKER_URL }}
+
+  performance-test:
+    runs-on: ubuntu-latest
+    name: Performance Test
+    needs: deploy
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Run performance tests
+        run: |
+          echo "Running cold start analysis..."
+          
+          # Cold start test
+          echo "Testing cold start..."
+          for i in 1 2 3; do
+            response=$(curl -s -w "\n%{time_total}" ${{ vars.WORKER_URL }}/api/users)
+            echo "Request $i: $response"
+            sleep 2
+          done
+          
+          # Cache comparison
+          echo "Testing cache performance..."
+          echo "First request (cache miss):"
+          curl -s -w "\nTotal time: %{time_total}s\n" ${{ vars.WORKER_URL }}/api/users
+          
+          echo "Second request (cache hit):"
+          curl -s -w "\nTotal time: %{time_total}s\n" ${{ vars.WORKER_URL }}/api/users
+          
+          echo "Performance tests completed!"
+        env:
+          WORKER_URL: ${{ vars.WORKER_URL }}

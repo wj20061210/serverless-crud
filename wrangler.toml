@@ -1,0 +1,29 @@
+name = "serverless-crud"
+main = "src/index.ts"
+compatibility_date = "2024-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+[env.production]
+name = "serverless-crud-prod"
+
+[env.staging]
+name = "serverless-crud-staging"
+
+# Environment variables (secrets should be set via wrangler secret)
+[vars]
+CACHE_TTL = "300"
+
+# Secrets to be set via wrangler secret put:
+# - SUPABASE_URL
+# - SUPABASE_ANON_KEY
+
+# D1 Database (optional - for future use)
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "serverless-crud-db"
+# database_id = "your-database-id"
+
+# KV Namespace (optional - for distributed caching)
+# [[kv_namespaces]]
+# binding = "CACHE"
+# id = "your-kv-namespace-id"
